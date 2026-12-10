@@ -1,0 +1,36 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Dependencies & Build
+node_modules
+dist
+dist-ssr
+
+# Environment variables — NEVER commit these
+.env
+.env.local
+.env.production
+.env.development
+.env.test
+.env.*.local
+
+# System & Editor
+.DS_Store
+Thumbs.db
+.idea
+.vscode
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Vercel & Cache
+.vercel
+.vite-temp
+.eslintcache
