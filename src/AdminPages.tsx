@@ -132,6 +132,94 @@ function formatCount(value: unknown): string {
   return Number.isFinite(count) ? count.toLocaleString() : "—";
 }
 
+function countNounForTitle(title: string): string {
+  const normalized = title.toLowerCase();
+  if (normalized.includes("categor")) return "categories";
+  if (normalized.includes("product")) return "products";
+  if (normalized.includes("provider")) return "providers";
+  if (normalized.includes("transaction")) return "transactions";
+  if (normalized.includes("deposit")) return "deposits";
+  if (normalized.includes("withdrawal")) return "withdrawals";
+  if (normalized.includes("user")) return "users";
+  if (normalized.includes("role")) return "roles";
+  if (normalized.includes("service")) return "services";
+  if (normalized.includes("faq")) return "FAQs";
+  if (normalized.includes("account")) return "accounts";
+  if (normalized.includes("alert")) return "alerts";
+  if (normalized.includes("banner")) return "banners";
+  if (normalized.includes("bonus")) return "bonuses";
+  if (normalized.includes("discount")) return "discounts";
+  if (normalized.includes("version")) return "versions";
+  return "results";
+}
+
+function descriptionForTitle(title: string): string {
+  const normalized = title.toLowerCase();
+  if (normalized.includes("categor")) {
+    return "Organise gift-card brands and the products and countries available for each.";
+  }
+  if (normalized.includes("gift-card product") || normalized.includes("gift card product")) {
+    return "Manage card variants, country coverage, rates, and sales availability.";
+  }
+  if (normalized.includes("provider control") || normalized.includes("provider status")) {
+    return "Monitor provider availability, service-type decisions, and catalog syncs.";
+  }
+  if (normalized.includes("transaction")) {
+    return "Review platform activity and narrow results by type, status, provider, or date.";
+  }
+  if (normalized.includes("audit")) {
+    return "Review administrator actions and changes made across the platform.";
+  }
+  return `Review and manage ${title.toLowerCase()} across the platform.`;
+}
+
+function emptyMessageForTitle(title: string): string {
+  const normalized = title.toLowerCase();
+  if (normalized.includes("transaction")) {
+    return "No transactions found for these filters.";
+  }
+  return `No ${countNounForTitle(title)} found.`;
+}
+
+function singularLabelForTitle(title: string): string {
+  const labels: Record<string, string> = {
+    "gift card categories": "category",
+    "gift card products": "product",
+    "providers": "provider",
+    "services": "service",
+    "service types": "service type",
+    "service products": "service product",
+    "leaderboard seeds": "leaderboard seed",
+    "alerts": "alert",
+    "banners": "banner",
+    "faq categories": "FAQ category",
+    "faqs": "FAQ",
+    "referral terms": "referral term",
+    "service charges": "service charge",
+    "discounts": "discount",
+    "referral bonuses": "referral bonus",
+    "trade bonuses": "trade bonus",
+    "system bank accounts": "bank account",
+    "app versions": "app version",
+  };
+  return labels[title.toLowerCase()] || "item";
+}
+
+function TableSkeleton({ columns, rows = 5 }: { columns: number; rows?: number }) {
+  return (
+    <div
+      className="table-skeleton"
+      role="status"
+      aria-label="Loading table data"
+      style={{ gridTemplateColumns: `repeat(${Math.max(columns, 1)}, minmax(72px, 1fr))` }}
+    >
+      {Array.from({ length: rows * Math.max(columns, 1) }, (_, index) => (
+        <span className="table-skeleton-cell" key={index} />
+      ))}
+    </div>
+  );
+}
+
 function StatCard({
   label,
   value,
@@ -200,7 +288,7 @@ export function DashboardPage() {
       <AdminPageTitle
         eyebrow={new Date().toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
         title="Live platform overview"
-        description="Metrics below come directly from the admin dashboard API."
+        description="Monitor wallet activity, gift-card trading, and service performance."
         action={
           <button
             className="secondary-action"
@@ -235,13 +323,13 @@ export function DashboardPage() {
               icon={<RefreshCw />}
             />
             <StatCard
-              label="Gift-card trades"
+              label="Gift card trades"
               value={formatCount(giftcardCount)}
               note={`${formatCurrency(giftcardAmount)} total amount`}
               icon={<UserRound />}
             />
             <StatCard
-              label="Gift-card reviews pending"
+              label="Gift card reviews pending"
               value={formatCount(pendingGiftcards)}
               note="Buy and sell transactions"
               icon={<RefreshCw />}
@@ -261,8 +349,8 @@ export function DashboardPage() {
                     <th>Status</th>
                     <th>Wallet count</th>
                     <th>Wallet amount</th>
-                    <th>Gift-card buy count</th>
-                    <th>Gift-card sell count</th>
+                    <th>Gift card buy count</th>
+                    <th>Gift card sell count</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -309,6 +397,8 @@ type TransactionView = "all" | "wallet" | "services" | "withdrawals" | "failed" 
 
 export function TransactionsPage() {
   const [view, setView] = useState<TransactionView>("all");
+  const [providers, setProviders] = useState<RecordValue[]>([]);
+  const [providerLoadError, setProviderLoadError] = useState("");
   const [filters, setFilters] = useState({
     type: "",
     status: "",
@@ -320,6 +410,25 @@ export function TransactionsPage() {
     maxAmount: "",
   });
   const [appliedFilters, setAppliedFilters] = useState(filters);
+  const invalidAmountRange =
+    filters.minAmount !== "" &&
+    filters.maxAmount !== "" &&
+    Number(filters.minAmount) > Number(filters.maxAmount);
+
+  useEffect(() => {
+    let active = true;
+    adminApi<unknown>("/providers?page=1&limit=100")
+      .then((response) => {
+        if (active) setProviders(extractRows(response.data));
+      })
+      .catch((requestError: unknown) => {
+        if (active) setProviderLoadError(errorMessage(requestError));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const views: Record<TransactionView, { label: string; endpoint: string }> = {
     all: { label: "All transactions", endpoint: "/transactions" },
     wallet: { label: "Wallet transactions", endpoint: "/transactions/wallet" },
@@ -371,7 +480,7 @@ export function TransactionsPage() {
       queryParams={queryParams}
       headerAction={() => (
         <div className="transaction-controls">
-          <label><span>Record type</span><select aria-label="Transaction view" value={view} onChange={(event) => {
+          <label><span>Transaction view</span><select aria-label="Transaction view" value={view} onChange={(event) => {
             setView(event.target.value as TransactionView);
             setFilters((current) => ({ ...current, status: "" }));
             setAppliedFilters((current) => ({ ...current, status: "" }));
@@ -396,7 +505,7 @@ export function TransactionsPage() {
         </div>
       ) : view === "all" ? (
         <form className="transaction-filter-bar" onSubmit={applyFilters}>
-          <label><span>Transaction</span><select value={filters.type} onChange={(event) => setFilters((current) => ({ ...current, type: event.target.value }))}>
+          <label><span>Activity type</span><select value={filters.type} onChange={(event) => setFilters((current) => ({ ...current, type: event.target.value }))}>
             <option value="">All transaction types</option>
             {[
               ["deposit", "Deposits"],
@@ -437,7 +546,7 @@ export function TransactionsPage() {
             <option value="">All statuses</option>
             {["pending", "processing", "success", "failed", "reversed"].map((status) => <option value={status} key={status}>{status}</option>)}
           </select></label>
-          <label><span>Provider</span><input value={filters.provider} onChange={(event) => setFilters((current) => ({ ...current, provider: event.target.value }))} placeholder="Provider name" /></label>
+          <label><span>Provider</span><input list="transaction-provider-options" value={filters.provider} onChange={(event) => setFilters((current) => ({ ...current, provider: event.target.value }))} placeholder="All providers" /><datalist id="transaction-provider-options">{providers.flatMap((provider) => [provider.name, provider.code].filter(Boolean).map((value: string) => <option value={value} key={`${provider._id || provider.id}-${value}`} />))}</datalist></label>
           <label><span>Period</span><select value={filters.period} onChange={(event) => setFilters((current) => ({ ...current, period: event.target.value }))}>
             <option value="">All time</option><option value="1d">Last 24 hours</option><option value="7d">Last 7 days</option><option value="1m">Last month</option><option value="custom">Custom range</option>
           </select></label>
@@ -445,9 +554,17 @@ export function TransactionsPage() {
             <label><span>From</span><input type="date" value={filters.startDate} onChange={(event) => setFilters((current) => ({ ...current, startDate: event.target.value }))} required /></label>
             <label><span>To</span><input type="date" min={filters.startDate || undefined} value={filters.endDate} onChange={(event) => setFilters((current) => ({ ...current, endDate: event.target.value }))} required /></label>
           </>}
-          <label><span>Min amount</span><input type="number" min="0" max={filters.maxAmount || undefined} step="any" value={filters.minAmount} onChange={(event) => setFilters((current) => ({ ...current, minAmount: event.target.value }))} /></label>
-          <label><span>Max amount</span><input type="number" min={filters.minAmount || "0"} step="any" value={filters.maxAmount} onChange={(event) => setFilters((current) => ({ ...current, maxAmount: event.target.value }))} /></label>
-          <div className="transaction-filter-actions"><button type="submit" className="primary-action">Apply filters</button><button type="button" className="secondary-action" onClick={clearFilters}>Clear</button></div>
+          <fieldset className="amount-filter">
+            <legend>Amount</legend>
+            <div className="amount-filter-fields">
+              <label><span>Min</span><input type="text" inputMode="decimal" value={filters.minAmount} onChange={(event) => setFilters((current) => ({ ...current, minAmount: event.target.value }))} /></label>
+              <span aria-hidden="true">to</span>
+              <label><span>Max</span><input type="text" inputMode="decimal" value={filters.maxAmount} onChange={(event) => setFilters((current) => ({ ...current, maxAmount: event.target.value }))} /></label>
+            </div>
+          </fieldset>
+          <div className="transaction-filter-actions"><button type="submit" className="primary-action" disabled={invalidAmountRange}>Apply filters</button><button type="button" className="secondary-action" onClick={clearFilters}>Clear filters</button></div>
+          {invalidAmountRange && <p className="filter-error" role="alert">Minimum amount must not exceed maximum amount.</p>}
+          {providerLoadError && <p className="filter-helper-error" role="status">Provider suggestions are unavailable; you can still enter a provider name or code.</p>}
         </form>
       ) : null}
       columns={[
@@ -522,7 +639,7 @@ export function ProviderControlsPage() {
   return (
     <>
       <DataPage
-        title="Provider controls"
+        title="Provider status & sync"
         active="/provider-controls"
         endpoint="/providers"
         statusMessage={notice}
@@ -687,11 +804,11 @@ export function DataPage({
     <AdminShell title={title} active={active}>
       <AdminPageTitle
         title={title}
-        description="Live records from the backend. Errors and empty results are shown explicitly."
+        description={descriptionForTitle(title)}
         action={
           <div className="row-actions">
             {headerAction?.(() => setRefreshKey((key) => key + 1))}
-            <button className="secondary-action" onClick={() => setRefreshKey((key) => key + 1)} disabled={loading}>
+            <button className="secondary-action" onClick={() => setRefreshKey((key) => key + 1)} disabled={loading} aria-label={`Refresh ${countNounForTitle(title)}`} title={`Refresh ${countNounForTitle(title)}`}>
               <RefreshCw size={15} /> Refresh
             </button>
           </div>
@@ -699,26 +816,39 @@ export function DataPage({
       />
       {statusMessage && <div className="notice success-notice" role="status">{statusMessage}</div>}
       {statusError && <div className="notice error-notice" role="alert">{statusError}</div>}
-      <section className="admin-panel data-panel">
+      <section className="admin-panel data-panel" aria-busy={loading}>
         {toolbarContent}
         <form className="table-toolbar" onSubmit={applySearch}>
-          <b>{formatCount(result.total)} records</b>
+          <b>{error
+            ? `Unable to load ${countNounForTitle(title)}`
+            : loading && result.rows.length === 0
+              ? "Loading…"
+              : `${formatCount(result.total)} ${countNounForTitle(title)}`}</b>
           <div className="toolbar-search">
             <input
+              type="search"
               aria-label={`Search ${title}`}
-              placeholder={`Search ${title.toLowerCase()}`}
+              placeholder={`Search ${countNounForTitle(title)}`}
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
             />
             <button type="submit" className="secondary-action"><Search size={14} /> Search</button>
           </div>
         </form>
-        {error && <div className="notice error-notice" role="alert">{error}</div>}
-        {loading && <div className="notice">Loading {title.toLowerCase()}…</div>}
-        {!loading && !error && result.rows.length === 0 && (
-          <div className="notice">No {title.toLowerCase()} found.</div>
+        {loading && result.rows.length > 0 && <div className="table-progress" aria-hidden="true" />}
+        {error && (
+          <div className="notice error-notice" role="alert">
+            <span>{error}</span>
+            <button className="secondary-action" onClick={() => setRefreshKey((key) => key + 1)}>Retry</button>
+          </div>
         )}
-        {!loading && !error && result.rows.length > 0 && (
+        {loading && result.rows.length === 0 && !error && (
+          <TableSkeleton columns={columns.length + (renderActions ? 1 : 0)} />
+        )}
+        {!loading && !error && result.rows.length === 0 && (
+          <div className="empty-state">{emptyMessageForTitle(title)}</div>
+        )}
+        {!error && result.rows.length > 0 && (
           <>
             <div className="table-scroll">
               <table className="admin-table">
@@ -744,13 +874,15 @@ export function DataPage({
                 </tbody>
               </table>
             </div>
-            <div className="pagination">
-              <span>Page {page} of {result.totalPages}</span>
-              <div>
-                <button className="secondary-action" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>Previous</button>
-                <button className="secondary-action" disabled={page >= result.totalPages || loading} onClick={() => setPage((value) => value + 1)}>Next</button>
+            {result.totalPages > 1 && (
+              <div className="pagination">
+                <span>{(page - 1) * 20 + 1}–{Math.min(page * 20, result.total)} of {formatCount(result.total)}</span>
+                <div>
+                  <button className="secondary-action" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>Previous</button>
+                  <button className="secondary-action" disabled={page >= result.totalPages || loading} onClick={() => setPage((value) => value + 1)}>Next</button>
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
       </section>
@@ -1061,7 +1193,10 @@ export function RolesPage() {
             <form onSubmit={submit}>
               <label className="form-field"><span>Name *</span><input value={values.name} onChange={(event) => setValues((v) => ({ ...v, name: event.target.value }))} required minLength={3} maxLength={50} /></label>
               <label className="form-field"><span>Description * (10–500 characters)</span><textarea value={values.description} onChange={(event) => setValues((v) => ({ ...v, description: event.target.value }))} required minLength={10} maxLength={500} /></label>
-              <label className="form-field"><span>Permissions *</span><select multiple size={12} value={values.permissions} onChange={(event) => setValues((v) => ({ ...v, permissions: Array.from(event.currentTarget.selectedOptions, (option) => option.value) }))}>{permissions.map((permission) => <option key={permission.value} value={permission.value}>{permission.label}</option>)}</select></label>
+              <label className="form-field"><span>Permissions *</span><select multiple size={12} value={values.permissions} onChange={(event) => {
+                const permissions = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
+                setValues((current) => ({ ...current, permissions }));
+              }}>{permissions.map((permission) => <option key={permission.value} value={permission.value}>{permission.label}</option>)}</select></label>
               {error && <div className="notice error-notice" role="alert">{error}</div>}
               <div className="modal-actions">
                 <button type="button" className="secondary-action" onClick={() => !saving && setFormOpen(false)} disabled={saving}>Cancel</button>
@@ -1940,7 +2075,7 @@ export function GiftCardTradesPage() {
   return (
     <>
       <DataPage
-        title="Gift-card trades"
+        title="Gift card trades"
         active="/giftcards"
         endpoint="/giftcard-transactions"
         statusMessage={message}
@@ -2341,7 +2476,7 @@ function getResourceConfig(
   }
   if (kind === "categories") {
     return {
-      title: "Gift-card categories",
+      title: "Gift card categories",
       endpoint: "/giftcard-categories",
       columns: [
         { label: "Name", key: "name" },
@@ -2369,7 +2504,7 @@ function getResourceConfig(
   }
   if (kind === "giftcardProducts") {
     return {
-      title: "Gift-card products",
+      title: "Gift card products",
       endpoint: "/giftcard-products",
       columns: [
         { label: "Name", key: "name" },
@@ -2837,7 +2972,8 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
   const [search, setSearch] = useState("");
   const [providerFilter, setProviderFilter] = useState("");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [editing, setEditing] = useState<RecordValue | null>(null);
@@ -2880,13 +3016,13 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
       query.set("providerId", providerFilter);
     }
     setLoading(true);
-    setError("");
+    setLoadError("");
     adminApi<unknown>(`${config.endpoint}?${query.toString()}`)
       .then((response) => {
         if (active) setResult(getPageResult(response.data, response.pagination, page));
       })
       .catch((requestError: unknown) => {
-        if (active) setError(errorMessage(requestError));
+        if (active) setLoadError(errorMessage(requestError));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -2901,6 +3037,7 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
     setFormOpen(true);
     setFormValues(initialValues(config.fields, row));
     setFormError("");
+    setActionError("");
     setNotice("");
     setBankVerificationKey("");
     setBankVerificationMessage("");
@@ -2937,7 +3074,7 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
       });
       setEditing(null);
       setFormOpen(false);
-      setNotice(`${config.title.replace(/s$/, "")} ${editing ? "updated" : "created"} successfully.`);
+      setNotice(`${singularLabelForTitle(config.title)} ${editing ? "updated" : "created"} successfully.`);
       setRefreshKey((key) => key + 1);
     } catch (requestError) {
       setFormError(errorMessage(requestError));
@@ -2978,7 +3115,7 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
     const next = !Boolean(row[toggle.field]);
     if (!window.confirm(`${next ? "Enable" : "Disable"} ${toggle.label} "${row.name || row.code || id}"?`)) return;
     setBusyId(id);
-    setError("");
+    setActionError("");
     setNotice("");
     try {
       await adminApi(`${config.endpoint}/${encodeURIComponent(id)}/${toggle.suffix}`, {
@@ -2988,7 +3125,7 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
       setNotice(`${toggle.label} status updated.`);
       setRefreshKey((key) => key + 1);
     } catch (requestError) {
-      setError(errorMessage(requestError));
+      setActionError(errorMessage(requestError));
     } finally {
       setBusyId("");
     }
@@ -3000,7 +3137,7 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
     if (!statusField || value === (statusField.currentValue?.(row) ?? String(row[statusField.field] || ""))) return;
     if (config.statusField?.confirmOnChange && !window.confirm(`Change status for "${row.name || row.code}" to ${value}? This can cascade to its services and products.`)) return;
     setBusyId(id);
-    setError("");
+    setActionError("");
     try {
       await adminApi(`${config.endpoint}/${encodeURIComponent(id)}/${statusField.suffix}`, {
         method: statusField.method || "PUT",
@@ -3009,7 +3146,7 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
       setNotice("Status updated.");
       setRefreshKey((key) => key + 1);
     } catch (requestError) {
-      setError(errorMessage(requestError));
+      setActionError(errorMessage(requestError));
     } finally {
       setBusyId("");
     }
@@ -3019,7 +3156,7 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
     const id = getEntityId(row);
     if (action.confirm && !window.confirm(action.confirm)) return;
     setBusyId(id);
-    setError("");
+    setActionError("");
     setNotice("");
     try {
       await adminApi(`${config.endpoint}/${encodeURIComponent(id)}/${action.suffix}`, {
@@ -3028,7 +3165,7 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
       setNotice(`${action.label} completed successfully.`);
       setRefreshKey((key) => key + 1);
     } catch (requestError) {
-      setError(errorMessage(requestError));
+      setActionError(errorMessage(requestError));
     } finally {
       setBusyId("");
     }
@@ -3036,15 +3173,20 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
 
   async function deleteRow(row: RecordValue) {
     const id = getEntityId(row);
-    if (!window.confirm(`Permanently remove "${row.name || row.code || id}"?`)) return;
+    const name = row.name || row.code || id;
+    const confirmation = kind === "categories"
+      ? `Delete category "${name}"? Its products will also be removed from the active catalog.`
+      : `Delete ${singularLabelForTitle(config.title)} "${name}"?`;
+    if (!window.confirm(confirmation)) return;
     setBusyId(id);
-    setError("");
+    setActionError("");
+    setNotice("");
     try {
       await adminApi(`${config.endpoint}/${encodeURIComponent(id)}`, { method: "DELETE" });
       setNotice("Record deleted.");
       setRefreshKey((key) => key + 1);
     } catch (requestError) {
-      setError(errorMessage(requestError));
+      setActionError(errorMessage(requestError));
     } finally {
       setBusyId("");
     }
@@ -3081,52 +3223,67 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
     <AdminShell title={config.title} active={activePath[kind]}>
       <AdminPageTitle
         title={config.title}
-        description="Manage live records using the existing admin API."
+        description={descriptionForTitle(config.title)}
         action={
           config.canCreate === false ? undefined : (
             <button className="primary-action" onClick={() => openForm()}>
-              Add {config.title.replace(/s$/, "")}
+              Add {singularLabelForTitle(config.title)}
             </button>
           )
         }
       />
       {notice && <div className="notice success-notice" role="status">{notice}</div>}
-      {error && <div className="notice error-notice" role="alert">{error}</div>}
+      {actionError && <div className="notice error-notice" role="alert">{actionError}</div>}
       {optionsError && <div className="notice error-notice" role="alert">Related options could not be loaded: {optionsError}</div>}
-      {(kind === "categories" || kind === "giftcardProducts") && (
-        <div className="catalog-provider-filter">
-          <label>
-            <span>Filter by provider</span>
-            <select value={providerFilter} onChange={(event) => {
-              setProviderFilter(event.target.value);
-              setPage(1);
-            }}>
-              <option value="">All providers</option>
-              {options.providers.map((provider) => <option value={provider.value} key={provider.value}>{provider.label}</option>)}
-            </select>
-          </label>
-          <p>Use this filter to confirm products and categories imported from a specific provider such as NPay.</p>
-        </div>
-      )}
-      <section className="admin-panel data-panel">
+      <section className="admin-panel data-panel" aria-busy={loading}>
         <form className="table-toolbar" onSubmit={applySearch}>
-          <b>{formatCount(result.total)} records</b>
-          <div className="toolbar-search">
+          <b>{loadError
+            ? `Unable to load ${countNounForTitle(config.title)}`
+            : loading && result.rows.length === 0
+              ? "Loading…"
+              : `${formatCount(result.total)} ${countNounForTitle(config.title)}`}</b>
+          <div className="table-toolbar-tools">
+            {(kind === "categories" || kind === "giftcardProducts") && (
+              <label className="catalog-provider-filter">
+                <span>Provider</span>
+                <select value={providerFilter} onChange={(event) => {
+                  setProviderFilter(event.target.value);
+                  setPage(1);
+                }}>
+                  <option value="">All providers</option>
+                  {options.providers.map((provider) => <option value={provider.value} key={provider.value}>{provider.label}</option>)}
+                </select>
+              </label>
+            )}
+            <div className="toolbar-search">
             <input
+              type="search"
               aria-label={`Search ${config.title}`}
-              placeholder={`Search ${config.title.toLowerCase()}`}
+              placeholder={`Search ${countNounForTitle(config.title)}`}
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
             />
             <button type="submit" className="secondary-action"><Search size={14} /> Search</button>
-            <button type="button" className="secondary-action" onClick={() => setRefreshKey((key) => key + 1)} disabled={loading}>
+            <button type="button" className="secondary-action" aria-label={`Refresh ${countNounForTitle(config.title)}`} title={`Refresh ${countNounForTitle(config.title)}`} onClick={() => setRefreshKey((key) => key + 1)} disabled={loading}>
               <RefreshCw size={14} />
             </button>
+            </div>
           </div>
         </form>
-        {loading && <div className="notice">Loading records…</div>}
-        {!loading && !error && result.rows.length === 0 && <div className="notice">No records found.</div>}
-        {!loading && !error && result.rows.length > 0 && (
+        {loading && result.rows.length > 0 && <div className="table-progress" aria-hidden="true" />}
+        {loadError && (
+          <div className="notice error-notice" role="alert">
+            <span>{loadError}</span>
+            <button className="secondary-action" onClick={() => setRefreshKey((key) => key + 1)}>Retry</button>
+          </div>
+        )}
+        {loading && result.rows.length === 0 && !loadError && (
+          <TableSkeleton columns={config.columns.length + 1} />
+        )}
+        {!loading && !loadError && result.rows.length === 0 && (
+          <div className="empty-state">No {countNounForTitle(config.title)} found.</div>
+        )}
+        {!loadError && result.rows.length > 0 && (
           <>
             <div className="table-scroll">
               <table className="admin-table">
@@ -3185,13 +3342,15 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
                 </tbody>
               </table>
             </div>
-            <div className="pagination">
-              <span>Page {page} of {result.totalPages}</span>
-              <div>
-                <button className="secondary-action" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>Previous</button>
-                <button className="secondary-action" disabled={page >= result.totalPages || loading} onClick={() => setPage((value) => value + 1)}>Next</button>
+            {result.totalPages > 1 && (
+              <div className="pagination">
+                <span>{(page - 1) * 20 + 1}–{Math.min(page * 20, result.total)} of {formatCount(result.total)}</span>
+                <div>
+                  <button className="secondary-action" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>Previous</button>
+                  <button className="secondary-action" disabled={page >= result.totalPages || loading} onClick={() => setPage((value) => value + 1)}>Next</button>
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
       </section>
@@ -3201,7 +3360,7 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
         }}>
           <section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="manager-form-title">
             <div className="modal-heading">
-              <h3 id="manager-form-title">{editing ? "Edit" : "Add"} {config.title.replace(/s$/, "")}</h3>
+              <h3 id="manager-form-title">{editing ? "Edit" : "Add"} {singularLabelForTitle(config.title)}</h3>
               <button className="icon-button" aria-label="Close form" onClick={closeForm}>×</button>
             </div>
             <form onSubmit={saveForm}>
@@ -3239,10 +3398,16 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
                           multiple
                           required={field.required}
                           value={Array.isArray(formValues[field.name]) ? formValues[field.name] as string[] : []}
-                          onChange={(event) => setFormValues((values) => ({
-                            ...values,
-                            [field.name]: Array.from(event.currentTarget.selectedOptions, (option) => option.value),
-                          }))}
+                          onChange={(event) => {
+                            const selectedValues = Array.from(
+                              event.currentTarget.selectedOptions,
+                              (option) => option.value,
+                            );
+                            setFormValues((values) => ({
+                              ...values,
+                              [field.name]: selectedValues,
+                            }));
+                          }}
                         >
                           {(field.options || []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
