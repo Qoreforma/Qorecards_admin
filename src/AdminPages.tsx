@@ -28,6 +28,9 @@ function extractRows(data: unknown): RecordValue[] {
     "items",
     "users",
     "transactions",
+    "requests",
+    "deposits",
+    "withdrawals",
     "services",
     "providers",
     "products",
@@ -42,9 +45,6 @@ function extractRows(data: unknown): RecordValue[] {
     "serviceCharges",
     "bankAccounts",
     "appVersions",
-    "requests",
-    "deposits",
-    "withdrawals",
     "admins",
     "roles",
     "logs",
@@ -305,28 +305,151 @@ export function DashboardPage() {
   );
 }
 
-type TransactionView = "all" | "wallet" | "services" | "withdrawals" | "failed" | "pending";
+type TransactionView = "all" | "wallet" | "services" | "withdrawals" | "failed" | "pending" | "manualDeposits" | "manualWithdrawals";
 
 export function TransactionsPage() {
   const [view, setView] = useState<TransactionView>("all");
+  const [filters, setFilters] = useState({
+    type: "",
+    status: "",
+    provider: "",
+    period: "7d",
+    startDate: "",
+    endDate: "",
+    minAmount: "",
+    maxAmount: "",
+  });
+  const [appliedFilters, setAppliedFilters] = useState(filters);
   const views: Record<TransactionView, { label: string; endpoint: string }> = {
     all: { label: "All transactions", endpoint: "/transactions" },
     wallet: { label: "Wallet transactions", endpoint: "/transactions/wallet" },
     services: { label: "Service transactions", endpoint: "/transactions/services" },
-    withdrawals: { label: "Withdrawals", endpoint: "/withdrawals" },
+    withdrawals: { label: "Withdrawal requests", endpoint: "/withdrawals" },
     failed: { label: "Failed transactions", endpoint: "/transactions/failed" },
     pending: { label: "Pending transactions", endpoint: "/transactions/pending" },
+    manualDeposits: { label: "Manual deposit requests", endpoint: "/manual-deposits" },
+    manualWithdrawals: { label: "Manual withdrawal requests", endpoint: "/manual-withdrawals" },
   };
+  const queryParams: Record<string, string> = {};
+  const isGeneralList = view === "all";
+  if (isGeneralList) {
+    if (appliedFilters.type) queryParams.type = appliedFilters.type;
+    if (appliedFilters.status) queryParams.status = appliedFilters.status;
+    if (appliedFilters.provider) queryParams.provider = appliedFilters.provider;
+    if (appliedFilters.minAmount) queryParams.minAmount = appliedFilters.minAmount;
+    if (appliedFilters.maxAmount) queryParams.maxAmount = appliedFilters.maxAmount;
+    if (appliedFilters.period === "custom") {
+      if (appliedFilters.startDate && appliedFilters.endDate) {
+        queryParams.period = "custom";
+        queryParams.startDate = new Date(appliedFilters.startDate).toISOString();
+        queryParams.endDate = new Date(`${appliedFilters.endDate}T23:59:59`).toISOString();
+      }
+    } else if (appliedFilters.period) {
+      queryParams.period = appliedFilters.period;
+    }
+  }
+  if ((view === "manualDeposits" || view === "manualWithdrawals") && appliedFilters.status) {
+    queryParams.status = appliedFilters.status;
+  }
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAppliedFilters(filters);
+  }
+
+  function clearFilters() {
+    const cleared = { type: "", status: "", provider: "", period: "", startDate: "", endDate: "", minAmount: "", maxAmount: "" };
+    setFilters(cleared);
+    setAppliedFilters(cleared);
+  }
+
   return (
     <DataPage
       title={views[view].label}
       active="/transactions"
       endpoint={views[view].endpoint}
+      queryParams={queryParams}
       headerAction={() => (
-        <select aria-label="Transaction view" value={view} onChange={(event) => setView(event.target.value as TransactionView)}>
-          {Object.entries(views).map(([key, item]) => <option value={key} key={key}>{item.label}</option>)}
-        </select>
+        <div className="transaction-controls">
+          <label><span>Record type</span><select aria-label="Transaction view" value={view} onChange={(event) => {
+            setView(event.target.value as TransactionView);
+            setFilters((current) => ({ ...current, status: "" }));
+            setAppliedFilters((current) => ({ ...current, status: "" }));
+          }}>
+            {Object.entries(views).map(([key, item]) => <option value={key} key={key}>{item.label}</option>)}
+          </select></label>
+        </div>
       )}
+      toolbarContent={view === "manualDeposits" || view === "manualWithdrawals" ? (
+        <div className="transaction-filter-bar">
+          <label><span>Status</span><select value={filters.status} onChange={(event) => {
+            const next = { ...filters, status: event.target.value };
+            setFilters(next);
+            setAppliedFilters(next);
+          }}>
+            <option value="">All statuses</option>
+            {(view === "manualDeposits"
+              ? ["pending", "approved", "declined"]
+              : ["pending", "approved", "rejected"]
+            ).map((status) => <option value={status} key={status}>{status}</option>)}
+          </select></label>
+        </div>
+      ) : view === "all" ? (
+        <form className="transaction-filter-bar" onSubmit={applyFilters}>
+          <label><span>Transaction</span><select value={filters.type} onChange={(event) => setFilters((current) => ({ ...current, type: event.target.value }))}>
+            <option value="">All transaction types</option>
+            {[
+              ["deposit", "Deposits"],
+              ["withdrawal", "Withdrawals"],
+              ["wallet_transfer", "Wallet transfers"],
+              ["wallet_credit", "Wallet credits"],
+              ["wallet_debit", "Wallet debits"],
+              ["service_charge", "Service charges"],
+              ["system_revenue", "System revenue"],
+              ["cashback", "Cashback"],
+              ["withdrawal_stamp_duty", "Withdrawal stamp duty"],
+              ["airtime", "Airtime"],
+              ["airtime_epin", "Airtime ePIN"],
+              ["data", "Data"],
+              ["data_epin", "Data ePIN"],
+              ["cable_tv", "Cable TV"],
+              ["electricity", "Electricity"],
+              ["education", "Education"],
+              ["betting", "Betting"],
+              ["internationalairtime", "International airtime"],
+              ["internationaldata", "International data"],
+              ["airtime_cash", "Airtime cash"],
+              ["flight", "Flight"],
+              ["hotel", "Hotel"],
+              ["giftcard", "Gift-card transactions"],
+              ["gift_card_sale", "Gift-card sale"],
+              ["gift_card_purchase", "Gift-card purchase"],
+              ["crypto", "Crypto"],
+              ["crypto_sale", "Crypto sale"],
+              ["crypto_purchase", "Crypto purchase"],
+              ["flight_booking", "Flight booking"],
+              ["referral_commission", "Referral commission"],
+              ["smm", "Social media services"],
+              ["refund", "Refunds"],
+            ].map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+          </select></label>
+          <label><span>Status</span><select value={filters.status} onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))}>
+            <option value="">All statuses</option>
+            {["pending", "processing", "success", "failed", "reversed"].map((status) => <option value={status} key={status}>{status}</option>)}
+          </select></label>
+          <label><span>Provider</span><input value={filters.provider} onChange={(event) => setFilters((current) => ({ ...current, provider: event.target.value }))} placeholder="Provider name" /></label>
+          <label><span>Period</span><select value={filters.period} onChange={(event) => setFilters((current) => ({ ...current, period: event.target.value }))}>
+            <option value="">All time</option><option value="1d">Last 24 hours</option><option value="7d">Last 7 days</option><option value="1m">Last month</option><option value="custom">Custom range</option>
+          </select></label>
+          {filters.period === "custom" && <>
+            <label><span>From</span><input type="date" value={filters.startDate} onChange={(event) => setFilters((current) => ({ ...current, startDate: event.target.value }))} required /></label>
+            <label><span>To</span><input type="date" min={filters.startDate || undefined} value={filters.endDate} onChange={(event) => setFilters((current) => ({ ...current, endDate: event.target.value }))} required /></label>
+          </>}
+          <label><span>Min amount</span><input type="number" min="0" max={filters.maxAmount || undefined} step="any" value={filters.minAmount} onChange={(event) => setFilters((current) => ({ ...current, minAmount: event.target.value }))} /></label>
+          <label><span>Max amount</span><input type="number" min={filters.minAmount || "0"} step="any" value={filters.maxAmount} onChange={(event) => setFilters((current) => ({ ...current, maxAmount: event.target.value }))} /></label>
+          <div className="transaction-filter-actions"><button type="submit" className="primary-action">Apply filters</button><button type="button" className="secondary-action" onClick={clearFilters}>Clear</button></div>
+        </form>
+      ) : null}
       columns={[
         { label: "Reference", render: (row) => row.reference || row.transactionId || row._id || "—" },
         { label: "User", render: (row) => [row.userId?.firstname || row.userId?.firstName, row.userId?.lastname || row.userId?.lastName].filter(Boolean).join(" ") || row.userId?.email || "—" },
@@ -339,6 +462,159 @@ export function TransactionsPage() {
   );
 }
 
+export function ProviderControlsPage() {
+  const [selectedProvider, setSelectedProvider] = useState<RecordValue | null>(null);
+  const [serviceTypes, setServiceTypes] = useState<RecordValue[]>([]);
+  const [loadingTypes, setLoadingTypes] = useState(false);
+  const [busyType, setBusyType] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [refresh, setRefresh] = useState<() => void>(() => () => undefined);
+
+  async function openServiceTypes(provider: RecordValue, refreshRows: () => void) {
+    setSelectedProvider(provider);
+    setRefresh(() => refreshRows);
+    setServiceTypes([]);
+    setLoadingTypes(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await adminApi<RecordValue>(`/providers/${encodeURIComponent(getEntityId(provider))}/service-types`);
+      const entries = response.data?.serviceTypes;
+      if (!Array.isArray(entries)) throw new Error("The provider service-type endpoint returned an unexpected response.");
+      setServiceTypes(entries);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoadingTypes(false);
+    }
+  }
+
+  async function toggleServiceType(serviceType: RecordValue) {
+    if (!selectedProvider) return;
+    const providerId = getEntityId(selectedProvider);
+    const serviceTypeId = getEntityId(serviceType.serviceTypeId);
+    if (!serviceTypeId) {
+      setError("The service-type relationship did not include a service-type ID.");
+      return;
+    }
+    const next = !Boolean(serviceType.isActive);
+    if (!window.confirm(`${next ? "Enable" : "Disable"} ${selectedProvider.name} for ${serviceType.name}?`)) return;
+    setBusyType(serviceTypeId);
+    setError("");
+    try {
+      await adminApi(`/providers/${encodeURIComponent(providerId)}/service-types/${encodeURIComponent(serviceTypeId)}/toggle`, {
+        method: "PUT",
+        body: JSON.stringify({ isActive: next }),
+      });
+      setServiceTypes((current) => current.map((item) =>
+        getEntityId(item.serviceTypeId) === serviceTypeId ? { ...item, isActive: next } : item,
+      ));
+      setNotice(`${selectedProvider.name} ${next ? "enabled" : "disabled"} for ${serviceType.name}.`);
+      refresh();
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setBusyType("");
+    }
+  }
+
+  return (
+    <>
+      <DataPage
+        title="Provider controls"
+        active="/provider-controls"
+        endpoint="/providers"
+        statusMessage={notice}
+        statusError={error}
+        columns={[
+          { label: "Provider", key: "name" },
+          { label: "Code", key: "code" },
+          { label: "Active", key: "isActive" },
+          { label: "Catalog sync", key: "hasSync" },
+          { label: "Last synced", key: "lastSyncedAt" },
+        ]}
+        renderActions={(provider, refreshRows) => (
+          <div className="row-actions">
+            <button className="text-action" disabled={Boolean(busyType)} onClick={() => void openServiceTypes(provider, refreshRows)}>Manage service types</button>
+            <button className="text-action" disabled={Boolean(busyType) || !provider.hasSync || !provider.isActive} onClick={async () => {
+              const providerId = getEntityId(provider);
+              if (!window.confirm(`Sync the ${provider.name} catalog now? This may update live products and gift-card records.`)) return;
+              setBusyType(providerId);
+              setError("");
+              setNotice("");
+              try {
+                const response = await adminApi<RecordValue>(`/providers/${encodeURIComponent(providerId)}/sync`, {
+                  method: "POST",
+                  body: JSON.stringify({ forceUpdate: false }),
+                });
+                const result = response.data || {};
+                const resultSummary = [
+                  `${formatCount(result.created)} created`,
+                  `${formatCount(result.updated)} updated`,
+                  `${formatCount(result.failed)} failed`,
+                  `${formatCount(result.total)} total`,
+                ].join(" · ");
+                setNotice(`${provider.name} sync finished: ${resultSummary}`);
+                if (result.success === false || Number(result.failed) > 0 || Number(result.total) === 0) {
+                  setError(Array.isArray(result.errors) && result.errors.length
+                    ? result.errors.join("; ")
+                    : Number(result.total) === 0
+                      ? "The provider returned no catalog entries; the existing gift-card tables may remain empty."
+                      : "Some records failed to sync.");
+                }
+                refreshRows();
+              } catch (requestError) {
+                setError(errorMessage(requestError));
+              } finally {
+                setBusyType("");
+              }
+            }}>
+              {busyType === getEntityId(provider) ? "Syncing…" : "Sync catalog"}
+            </button>
+          </div>
+        )}
+      />
+      {selectedProvider && (
+        <div className="modal-backdrop" role="presentation">
+          <section className="admin-modal provider-types-modal" role="dialog" aria-modal="true" aria-labelledby="provider-types-title">
+            <div className="modal-heading">
+              <h3 id="provider-types-title">{selectedProvider.name}: service-type availability</h3>
+              <button className="icon-button" aria-label="Close service types" onClick={() => setSelectedProvider(null)}>×</button>
+            </div>
+            <p className="data-footnote">Turning a service type off prevents this provider from being selected for that service. It does not delete products or transactions.</p>
+            {error && <div className="notice error-notice" role="alert">{error}</div>}
+            {loadingTypes && <div className="notice">Loading provider service types…</div>}
+            {!loadingTypes && !error && serviceTypes.length === 0 && <div className="notice">No supported service types are configured for this provider.</div>}
+            {!loadingTypes && serviceTypes.length > 0 && (
+              <div className="provider-type-list">
+                {serviceTypes.map((item) => {
+                  const id = getEntityId(item.serviceTypeId);
+                  return (
+                    <div className="provider-type-row" key={id || item.code}>
+                      <div>
+                        <strong>{item.name || "Unnamed service type"}</strong>
+                        <span>{item.code || "No code"} · {item.status || "status unknown"}</span>
+                      </div>
+                      <button
+                        className={item.isActive ? "secondary-action" : "primary-action"}
+                        disabled={Boolean(busyType)}
+                        onClick={() => void toggleServiceType(item)}
+                      >
+                        {busyType === id ? "Saving…" : item.isActive ? "Turn off" : "Turn on"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function DataPage({
   title,
   active,
@@ -348,6 +624,8 @@ export function DataPage({
   statusMessage,
   statusError,
   headerAction,
+  toolbarContent,
+  queryParams,
 }: {
   title: string;
   active: string;
@@ -357,6 +635,8 @@ export function DataPage({
   statusMessage?: string;
   statusError?: string;
   headerAction?: (refresh: () => void) => ReactNode;
+  toolbarContent?: ReactNode;
+  queryParams?: Record<string, string>;
 }) {
   const [result, setResult] = useState<PageResult>({ rows: [], total: 0, totalPages: 1 });
   const [page, setPage] = useState(1);
@@ -365,11 +645,19 @@ export function DataPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const queryParamsSignature = JSON.stringify(queryParams || {});
+
+  useEffect(() => {
+    setPage(1);
+  }, [endpoint, queryParamsSignature]);
 
   useEffect(() => {
     let activeRequest = true;
     const query = new URLSearchParams({ page: String(page), limit: "20" });
     if (search) query.set("search", search);
+    for (const [key, value] of Object.entries(queryParams || {})) {
+      if (value) query.set(key, value);
+    }
     setLoading(true);
     setError("");
     adminApi<unknown>(`${endpoint}?${query.toString()}`)
@@ -387,7 +675,7 @@ export function DataPage({
     return () => {
       activeRequest = false;
     };
-  }, [endpoint, page, search, refreshKey]);
+  }, [endpoint, page, search, refreshKey, queryParamsSignature]);
 
   function applySearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -412,6 +700,7 @@ export function DataPage({
       {statusMessage && <div className="notice success-notice" role="status">{statusMessage}</div>}
       {statusError && <div className="notice error-notice" role="alert">{statusError}</div>}
       <section className="admin-panel data-panel">
+        {toolbarContent}
         <form className="table-toolbar" onSubmit={applySearch}>
           <b>{formatCount(result.total)} records</b>
           <div className="toolbar-search">
@@ -2130,7 +2419,13 @@ function getResourceConfig(
       updateMethod: "POST",
       toggles: [{ label: "provider", field: "isActive", bodyKey: "isActive", suffix: "status" }],
       rowActions: [
-        { label: "Sync products", method: "POST", suffix: "sync", confirm: "Sync this provider's product catalog now? Existing products may be updated." },
+        {
+          label: "Sync catalog",
+          method: "POST",
+          suffix: "sync",
+          confirm: "Sync this provider's product catalog now? Existing products may be updated.",
+          when: (row) => Boolean(row.hasSync && row.isActive && ["npay", "prestmit", "reloadly"].includes(String(row.code || "").toLowerCase())),
+        },
       ],
     };
   }
@@ -2479,6 +2774,7 @@ function optionsFor(kind: ManagerKind): Promise<Partial<Record<"countries" | "ca
     requests.push(referenceApi<unknown>("/reference/countries?limit=100").then((response) => ["countries", getOptions(response.data)]));
   } else if (kind === "giftcardProducts") {
     addAdminOptions("categories", "/giftcard-categories");
+    addAdminOptions("providers", "/providers");
     requests.push(referenceApi<unknown>("/reference/countries?limit=100").then((response) => ["countries", getOptions(response.data)]));
   } else if (kind === "services") {
     addAdminOptions("serviceTypes", "/service-types");
@@ -2539,6 +2835,7 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [providerFilter, setProviderFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -2579,6 +2876,9 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
     let active = true;
     const query = new URLSearchParams({ page: String(page), limit: "20" });
     if (search) query.set("search", search);
+    if (providerFilter && (kind === "categories" || kind === "giftcardProducts")) {
+      query.set("providerId", providerFilter);
+    }
     setLoading(true);
     setError("");
     adminApi<unknown>(`${config.endpoint}?${query.toString()}`)
@@ -2594,7 +2894,7 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
     return () => {
       active = false;
     };
-  }, [config.endpoint, page, search, refreshKey]);
+  }, [config.endpoint, page, search, providerFilter, kind, refreshKey]);
 
   function openForm(row?: RecordValue) {
     setEditing(row || null);
@@ -2793,6 +3093,21 @@ function ResourceManager({ kind }: { kind: ManagerKind }) {
       {notice && <div className="notice success-notice" role="status">{notice}</div>}
       {error && <div className="notice error-notice" role="alert">{error}</div>}
       {optionsError && <div className="notice error-notice" role="alert">Related options could not be loaded: {optionsError}</div>}
+      {(kind === "categories" || kind === "giftcardProducts") && (
+        <div className="catalog-provider-filter">
+          <label>
+            <span>Filter by provider</span>
+            <select value={providerFilter} onChange={(event) => {
+              setProviderFilter(event.target.value);
+              setPage(1);
+            }}>
+              <option value="">All providers</option>
+              {options.providers.map((provider) => <option value={provider.value} key={provider.value}>{provider.label}</option>)}
+            </select>
+          </label>
+          <p>Use this filter to confirm products and categories imported from a specific provider such as NPay.</p>
+        </div>
+      )}
       <section className="admin-panel data-panel">
         <form className="table-toolbar" onSubmit={applySearch}>
           <b>{formatCount(result.total)} records</b>

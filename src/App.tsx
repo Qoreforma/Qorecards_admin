@@ -16,6 +16,7 @@ import {
   RolesPage,
   ReconciliationPage,
   PricingRulesPage,
+  ProviderControlsPage,
   SystemSettingsPage,
   UserManagementPage,
   TransactionsPage,
@@ -145,6 +146,7 @@ export default function App() {
       <Route path="/services" element={<Protected><ManagementPage kind="services" /></Protected>} />
       <Route path="/service-types" element={<Protected><ManagementPage kind="serviceTypes" /></Protected>} />
       <Route path="/products" element={<Protected><ManagementPage kind="products" /></Protected>} />
+      <Route path="/provider-controls" element={<Protected><ProviderControlsPage /></Protected>} />
       <Route path="/alerts" element={<Protected><ManagementPage kind="alerts" /></Protected>} />
       <Route path="/banners" element={<Protected><ManagementPage kind="banners" /></Protected>} />
       <Route path="/faq-categories" element={<Protected><ManagementPage kind="faqCategories" /></Protected>} />

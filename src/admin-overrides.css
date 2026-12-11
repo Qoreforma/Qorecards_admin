@@ -1,4 +1,30 @@
 .admin-sidebar nav { flex: 1; min-height: 0; overflow-y: auto; }
+.admin-sidebar nav .sidebar-nav-group { display: flex; flex-direction: column; gap: 3px; }
+.admin-sidebar nav .sidebar-group-trigger { width: 100%; justify-content: flex-start; }
+.admin-sidebar nav .sidebar-group-trigger.active-group { color: #e3efa0; }
+.admin-sidebar nav .sidebar-group-trigger .group-chevron { margin-left: auto; transition: transform .18s ease; }
+.admin-sidebar nav .sidebar-group-trigger .group-chevron.expanded { transform: rotate(180deg); }
+.admin-sidebar nav .sidebar-group-items { display: flex; flex-direction: column; gap: 3px; padding-left: 12px; }
+.admin-sidebar nav .sidebar-group-items button { height: 38px; padding-left: 12px; font-size: 11px; }
+.admin-sidebar nav button.active { background: #292e39; color: #e3efa0; }
+.transaction-controls label, .transaction-filter-bar label { display: flex; flex-direction: column; gap: 4px; color: #777c86; font-size: 10px; font-weight: 700; }
+.transaction-controls select, .transaction-filter-bar select, .transaction-filter-bar input { min-width: 120px; height: 36px; border: 1px solid #e2e5e9; border-radius: 7px; padding: 0 9px; background: #fff; color: #454a54; font-size: 11px; }
+.transaction-filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 14px 0; border-bottom: 1px solid #eef0f3; }
+.transaction-filter-bar label { flex: 1 1 120px; }
+.transaction-filter-bar label:first-child { flex-basis: 175px; }
+.transaction-filter-actions { display: flex; gap: 7px; }
+.transaction-filter-actions .primary-action, .transaction-filter-actions .secondary-action { height: 36px; font-size: 11px; }
+.catalog-provider-filter { display: flex; align-items: flex-end; gap: 14px; margin: -8px 0 16px; }
+.catalog-provider-filter label { display: flex; flex-direction: column; gap: 5px; color: #777c86; font-size: 11px; font-weight: 700; }
+.catalog-provider-filter select { min-width: 220px; height: 38px; border: 1px solid #e2e5e9; border-radius: 7px; padding: 0 10px; background: #fff; color: #454a54; }
+.catalog-provider-filter p { margin: 0 0 2px; color: #969ba5; font-size: 11px; }
+.provider-types-modal { width: min(660px, 100%); }
+.provider-type-list { display: flex; flex-direction: column; }
+.provider-type-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid #eef0f3; }
+.provider-type-row>div { display: flex; flex-direction: column; gap: 4px; }
+.provider-type-row strong { color: #30343c; font-size: 13px; }
+.provider-type-row span { color: #858a94; font-size: 11px; }
+.provider-type-row button { min-width: 94px; height: 34px; font-size: 11px; }
 .page-description { color: #777c86; font-size: 12px; margin: 7px 0 0; }
 .notice { padding: 14px 16px; color: #69707b; background: #fff; border: 1px solid #e7e9ed; border-radius: 9px; font-size: 13px; margin: 12px 0; }
 .error-notice { color: #9c3434; background: #fff2f2; border-color: #f0caca; }
@@ -54,6 +80,11 @@
 .two-factor-uri { display: inline-block; margin: 0 0 12px; color: #586923; font-size: 12px; text-decoration: underline; }
 @media (max-width: 760px) {
   .kyc-details dl { grid-template-columns: 1fr; }
+  .catalog-provider-filter { align-items: stretch; flex-direction: column; }
+  .catalog-provider-filter select { width: 100%; }
+  .transaction-filter-bar { align-items: stretch; }
+  .transaction-filter-bar label, .transaction-filter-bar label:first-child { flex-basis: calc(50% - 6px); }
+  .transaction-filter-actions { width: 100%; }
 }
 .login-panel>.admin-logo { position: relative; z-index: 1; }
 .login-form label { gap: 8px; }

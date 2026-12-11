@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
   BadgeCheck,
   Boxes,
+  ChevronDown,
   Gift,
   LayoutDashboard,
   LogOut,
@@ -17,42 +18,78 @@ import {
 import type { ReactNode } from "react";
 import "./admin-overrides.css";
 
-const navItems = [
-  { label: "Overview", path: "/", icon: LayoutDashboard },
-  { label: "Users", path: "/users", icon: Users },
-  { label: "Transactions", path: "/transactions", icon: ArrowLeftRight },
-  { label: "Gift card trades", path: "/giftcards", icon: Gift },
-  { label: "Gift card categories", path: "/giftcard-categories", icon: Boxes },
-  { label: "Gift card products", path: "/giftcard-products", icon: Gift },
-  { label: "Service products", path: "/products", icon: WalletCards },
-  { label: "Providers", path: "/providers", icon: Network },
-  { label: "Services", path: "/services", icon: WalletCards },
-  { label: "Service types", path: "/service-types", icon: Boxes },
-  { label: "KYC review", path: "/kyc", icon: BadgeCheck },
-  { label: "Manual deposits", path: "/manual-deposits", icon: WalletCards },
-  { label: "Manual withdrawals", path: "/manual-withdrawals", icon: WalletCards },
-  { label: "Service charges", path: "/service-charges", icon: Settings },
-  { label: "Pricing rules", path: "/pricing-rules", icon: Settings },
-  { label: "Discounts", path: "/discounts", icon: Settings },
-  { label: "Referral bonuses", path: "/referral-bonuses", icon: Gift },
-  { label: "Trade bonuses", path: "/trade-bonuses", icon: Gift },
-  { label: "Bank accounts", path: "/bank-accounts", icon: WalletCards },
-  { label: "Alerts", path: "/alerts", icon: BadgeCheck },
-  { label: "Banners", path: "/banners", icon: Boxes },
-  { label: "FAQ categories", path: "/faq-categories", icon: Boxes },
-  { label: "FAQs", path: "/faqs", icon: Boxes },
-  { label: "Referral terms", path: "/referral-terms", icon: BadgeCheck },
-  { label: "App versions", path: "/app-versions", icon: Settings },
-  { label: "Leaderboard seeds", path: "/leaderboard-seed", icon: Users },
-  { label: "Support contact", path: "/support-contact", icon: Settings },
-  { label: "Email banners", path: "/email-banners", icon: Settings },
-  { label: "Admin team", path: "/admins", icon: Users },
-  { label: "Roles & permissions", path: "/roles", icon: BadgeCheck },
-  { label: "Audit logs", path: "/auditlogs", icon: ArrowLeftRight },
-  { label: "Reconciliation", path: "/reconciliation", icon: ArrowLeftRight },
-  { label: "Device trust requests", path: "/device-trust", icon: BadgeCheck },
-  { label: "Trusted devices", path: "/trusted-devices", icon: BadgeCheck },
-  { label: "IP blocklist", path: "/blocked-ips", icon: BadgeCheck },
+const navGroups = [
+  {
+    label: "Gift cards",
+    icon: Gift,
+    items: [
+      { label: "Trade reviews", path: "/giftcards", icon: Gift },
+      { label: "Categories", path: "/giftcard-categories", icon: Boxes },
+      { label: "Products", path: "/giftcard-products", icon: Boxes },
+    ],
+  },
+  {
+    label: "Services & providers",
+    icon: Network,
+    items: [
+      { label: "Provider controls", path: "/provider-controls", icon: Network },
+      { label: "Providers", path: "/providers", icon: Network },
+      { label: "Services", path: "/services", icon: WalletCards },
+      { label: "Service types", path: "/service-types", icon: Boxes },
+      { label: "Service products", path: "/products", icon: WalletCards },
+    ],
+  },
+  {
+    label: "Finance",
+    icon: WalletCards,
+    items: [
+      { label: "Transactions", path: "/transactions", icon: ArrowLeftRight },
+      { label: "Manual deposits", path: "/manual-deposits", icon: WalletCards },
+      { label: "Manual withdrawals", path: "/manual-withdrawals", icon: WalletCards },
+      { label: "Service charges", path: "/service-charges", icon: Settings },
+      { label: "Pricing rules", path: "/pricing-rules", icon: Settings },
+      { label: "Discounts", path: "/discounts", icon: Settings },
+      { label: "Referral bonuses", path: "/referral-bonuses", icon: Gift },
+      { label: "Trade bonuses", path: "/trade-bonuses", icon: Gift },
+      { label: "Bank accounts", path: "/bank-accounts", icon: WalletCards },
+      { label: "Reconciliation", path: "/reconciliation", icon: ArrowLeftRight },
+    ],
+  },
+  {
+    label: "Content & platform",
+    icon: Boxes,
+    items: [
+      { label: "Alerts", path: "/alerts", icon: BadgeCheck },
+      { label: "Banners", path: "/banners", icon: Boxes },
+      { label: "FAQ categories", path: "/faq-categories", icon: Boxes },
+      { label: "FAQs", path: "/faqs", icon: Boxes },
+      { label: "Referral terms", path: "/referral-terms", icon: BadgeCheck },
+      { label: "App versions", path: "/app-versions", icon: Settings },
+      { label: "Leaderboard seeds", path: "/leaderboard-seed", icon: Users },
+      { label: "Support contact", path: "/support-contact", icon: Settings },
+      { label: "Email banners", path: "/email-banners", icon: Settings },
+    ],
+  },
+  {
+    label: "Security",
+    icon: BadgeCheck,
+    items: [
+      { label: "KYC review", path: "/kyc", icon: BadgeCheck },
+      { label: "Device trust requests", path: "/device-trust", icon: BadgeCheck },
+      { label: "Trusted devices", path: "/trusted-devices", icon: BadgeCheck },
+      { label: "IP blocklist", path: "/blocked-ips", icon: BadgeCheck },
+      { label: "Audit logs", path: "/auditlogs", icon: ArrowLeftRight },
+    ],
+  },
+  {
+    label: "Administration",
+    icon: Users,
+    items: [
+      { label: "Admin team", path: "/admins", icon: Users },
+      { label: "Roles & permissions", path: "/roles", icon: BadgeCheck },
+      { label: "Users", path: "/users", icon: Users },
+    ],
+  },
 ];
 
 function readAdmin(): Record<string, string> {
@@ -82,6 +119,22 @@ function Sidebar({
   close: () => void;
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const activeGroup = navGroups.find((group) => group.items.some((item) => item.path === active))?.label;
+  const [expandedGroups, setExpandedGroups] = useState<string[]>(activeGroup ? [activeGroup] : []);
+
+  useEffect(() => {
+    const group = navGroups.find((item) => item.items.some((navItem) => navItem.path === location.pathname));
+    if (group) {
+      setExpandedGroups((current) => current.includes(group.label) ? current : [...current, group.label]);
+    }
+  }, [location.pathname]);
+
+  function toggleGroup(label: string) {
+    setExpandedGroups((current) => current.includes(label)
+      ? current.filter((item) => item !== label)
+      : [...current, label]);
+  }
 
   function logOut() {
     localStorage.removeItem("paymint_admin_token");
@@ -98,21 +151,47 @@ function Sidebar({
         </button>
       </div>
       <nav>
-        <small>OPERATIONS</small>
-        {navItems.map(({ label, path, icon: Icon }) => (
-          <button
-            key={path}
-            className={active === path ? "active" : ""}
-            aria-current={active === path ? "page" : undefined}
-            onClick={() => {
-              navigate(path);
-              close();
-            }}
-          >
-            <Icon size={18} />
-            <span>{label}</span>
-          </button>
-        ))}
+        <small>WORKSPACE</small>
+        <button
+          className={active === "/" ? "active" : ""}
+          aria-current={active === "/" ? "page" : undefined}
+          onClick={() => { navigate("/"); close(); }}
+        >
+          <LayoutDashboard size={18} />
+          <span>Overview</span>
+        </button>
+        {navGroups.map(({ label, icon: Icon, items }) => {
+          const expanded = expandedGroups.includes(label);
+          const groupActive = items.some((item) => item.path === active);
+          return (
+            <section className="sidebar-nav-group" key={label}>
+              <button
+                className={`sidebar-group-trigger${groupActive ? " active-group" : ""}`}
+                aria-expanded={expanded}
+                onClick={() => toggleGroup(label)}
+              >
+                <Icon size={18} />
+                <span>{label}</span>
+                <ChevronDown className={expanded ? "group-chevron expanded" : "group-chevron"} size={15} />
+              </button>
+              {expanded && (
+                <div className="sidebar-group-items">
+                  {items.map(({ label: itemLabel, path, icon: ItemIcon }) => (
+                    <button
+                      key={path}
+                      className={active === path ? "active" : ""}
+                      aria-current={active === path ? "page" : undefined}
+                      onClick={() => { navigate(path); close(); }}
+                    >
+                      <ItemIcon size={16} />
+                      <span>{itemLabel}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
       </nav>
       <div className="sidebar-admin">
         <button
